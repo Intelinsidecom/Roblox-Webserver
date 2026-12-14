@@ -264,6 +264,24 @@ namespace Api.Controllers
             return Ok(new { success = true });
         }
 
+        [HttpGet("friends/json")]
+        public async Task<IActionResult> GetFriendsJsonLegacy(
+            [FromQuery] long userId,
+            [FromQuery] long currentPage = 0,
+            [FromQuery] int pageSize = 30,
+            [FromQuery] string? friendsType = "1",
+            [FromServices] IConfiguration config = null)
+        {
+            if (userId <= 0)
+                userId = await _currentUserService.GetUserIdAsync();
+
+            var connString = config.GetConnectionString("Default");
+            var result = await Users.UserQueries.GetLegacyFriendsJsonAsync(
+                connString ?? string.Empty, userId, currentPage, pageSize, friendsType).ConfigureAwait(false);
+
+            return Ok(result);
+        }
+
         [HttpGet("users/{userId:long}/friends")]
         public async Task<IActionResult> GetFriendsForClient(
             [FromRoute] long userId,

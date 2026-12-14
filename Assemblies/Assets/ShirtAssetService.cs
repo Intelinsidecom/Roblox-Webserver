@@ -175,7 +175,7 @@ namespace Assets
                     ? "http://localhost:5000"
                     : arbiterBaseUrl!.TrimEnd('/', '\\');
 
-                var requestUri = $"{baseUrlToUse}/renderavatarasset?assetId={shirtAssetId}";
+                var requestUri = $"{baseUrlToUse}/rendershirt?assetId={shirtAssetId}";
 
                 using var response = await http.GetAsync(requestUri, cancellationToken).ConfigureAwait(false);
                 if (response.IsSuccessStatusCode)

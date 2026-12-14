@@ -345,81 +345,8 @@ public static class GamesQueries
         string connectionString = "",
         CancellationToken cancellationToken = default)
     {
-        if (string.IsNullOrWhiteSpace(connectionString))
-            throw new ArgumentException("Connection string is required", nameof(connectionString));
-        if (string.IsNullOrWhiteSpace(keyword))
-            return new List<GameEntry>();
-
-        await using var conn = new NpgsqlConnection(connectionString);
-        await conn.OpenAsync(cancellationToken).ConfigureAwait(false);
-
-        string searchCondition;
-        if (keyword.Length < 4)
-        {
-            searchCondition = @"
-                (LOWER(u.name) LIKE LOWER(@keyword) OR 
-                 LOWER(creator.user_name) LIKE LOWER(@keyword))";
-        }
-        else
-        {
-            searchCondition = @"
-                (to_tsvector('english', u.name) @@ plainto_tsquery('english', @keyword) OR
-                 to_tsvector('english', creator.user_name) @@ plainto_tsquery('english', @keyword))";
-        }
-
-        var sql = $@"
-            SELECT 
-                u.universe_id,
-                u.root_place_id,
-                u.name,
-                u.creator_user_id,
-                creator.user_name as creator_name,
-                COALESCE(a.place_custom_icon_url, a.place_generated_icon_url, a.thumbnail_url, '/images/blocked.png') as icon_url,
-                COALESCE(a.place_custom_icon_url, a.place_generated_icon_url, a.thumbnail_url, '/images/blocked.png') as thumbnail_url,
-                u.created_at,
-                COALESCE(a.upvotes, 0) as up_votes,
-                COALESCE(a.downvotes, 0) as down_votes,
-                COALESCE(u.visit_count, 0) as visit_count
-            FROM universes u
-            INNER JOIN users creator ON u.creator_user_id = creator.user_id
-            INNER JOIN assets a ON u.root_place_id = a.asset_id
-            WHERE a.is_place = true
-            AND a.access_type = 1 -- Public access only
-            AND COALESCE(u.privacy_level, 1) = 1 -- Public privacy only
-            AND u.root_place_id IS NOT NULL
-            AND ({searchCondition})
-            ORDER BY u.created_at DESC
-            LIMIT @maxRows OFFSET @startRow";
-
-        using var cmd = new NpgsqlCommand(sql, conn);
-        cmd.Parameters.AddWithValue("keyword", keyword.Length < 4 ? "%" + keyword + "%" : keyword);
-        cmd.Parameters.AddWithValue("maxRows", maxRows);
-        cmd.Parameters.AddWithValue("startRow", startRow);
-
-        using var reader = await cmd.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
-        var games = new List<GameEntry>();
-
-        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
-        {
-            var game = new GameEntry
-            {
-                UniverseId = reader.GetInt64(reader.GetOrdinal("universe_id")),
-                PlaceId = reader.GetInt64(reader.GetOrdinal("root_place_id")),
-                Name = reader.GetString(reader.GetOrdinal("name")),
-                CreatorName = reader.GetString(reader.GetOrdinal("creator_name")),
-                CreatorUserId = reader.GetInt64(reader.GetOrdinal("creator_user_id")),
-                IconUrl = reader.GetString(reader.GetOrdinal("icon_url")),
-                ThumbnailUrl = reader.GetString(reader.GetOrdinal("thumbnail_url")),
-                CreatedAt = reader.GetDateTime(reader.GetOrdinal("created_at")),
-                UpVotes = reader.GetInt32(reader.GetOrdinal("up_votes")),
-                DownVotes = reader.GetInt32(reader.GetOrdinal("down_votes")),
-                VisitCount = reader.GetInt32(reader.GetOrdinal("visit_count")),
-                Playing = 0
-            };
-            games.Add(game);
-        }
-
-        return games;
+        return await SearchGamesAdvancedAsync(keyword, startRow, maxRows, connectionString, cancellationToken)
+            .ConfigureAwait(false);
     }
 
     /// <summary>
@@ -548,71 +475,77 @@ public static class GamesQueries
 
         await using var conn = new NpgsqlConnection(connectionString);
         await conn.OpenAsync(cancellationToken).ConfigureAwait(false);
-        var searchConditions = new List<string>();
-        var searchParams = new List<NpgsqlParameter>();
-        var paramIndex = 0;
 
+        if (startRow < 0) startRow = 0;
+        if (maxRows <= 0) maxRows = 20;
+        if (maxRows > 100) maxRows = 100;
+
+        // A quoted keyword is one exact phrase, otherwise every word is a term.
+        var terms = new List<string>();
+        bool exactPhraseSearch = false;
         if (keyword.StartsWith("\"") && keyword.EndsWith("\"") && keyword.Length > 2)
         {
-            var exactPhrase = keyword.Substring(1, keyword.Length - 2);
-            searchConditions.Add(@"
-                (LOWER(u.name) LIKE LOWER(@search" + paramIndex + @") OR 
-                 COALESCE(LOWER(a.description), '') LIKE LOWER(@search" + paramIndex + @"))");
-            searchParams.Add(new NpgsqlParameter("@search" + paramIndex, "%" + exactPhrase + "%"));
-            paramIndex++;
+            var exactPhrase = keyword.Substring(1, keyword.Length - 2).Trim();
+            if (exactPhrase.Length > 0)
+            {
+                terms.Add(exactPhrase);
+                exactPhraseSearch = true;
+            }
         }
         else
         {
-            var words = keyword.Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries);
-            
-            if (words.Length == 1)
-            {
-                var word = words[0];
-                if (word.Length < 4)
-                {
-                    // Use simple LIKE for very short keywords that full-text search might ignore
-                    searchConditions.Add(@"
-                        (LOWER(u.name) LIKE LOWER(@search" + paramIndex + @") OR 
-                         COALESCE(LOWER(a.description), '') LIKE LOWER(@search" + paramIndex + @"))");
-                    searchParams.Add(new NpgsqlParameter("@search" + paramIndex, "%" + word + "%"));
-                }
-                else
-                {
-                    // Use full-text search for longer keywords
-                    searchConditions.Add(@"
-                        (to_tsvector('english', u.name) @@ plainto_tsquery('english', @search" + paramIndex + @") OR 
-                         to_tsvector('english', COALESCE(a.description, '')) @@ plainto_tsquery('english', @search" + paramIndex + @"))");
-                    searchParams.Add(new NpgsqlParameter("@search" + paramIndex, word));
-                }
-                paramIndex++;
-            }
-            else
-            {
-                var nameConditions = new List<string>();
-                var descConditions = new List<string>();
-                
-                foreach (var word in words)
-                {
-                    if (word.Length < 4)
-                    {
-                        // Use simple LIKE for very short keywords
-                        nameConditions.Add("LOWER(u.name) LIKE LOWER(@search" + paramIndex + ")");
-                        descConditions.Add("COALESCE(LOWER(a.description), '') LIKE LOWER(@search" + paramIndex + ")");
-                        searchParams.Add(new NpgsqlParameter("@search" + paramIndex, "%" + word + "%"));
-                    }
-                    else
-                    {
-                        // Use full-text search for longer keywords
-                        nameConditions.Add("to_tsvector('english', u.name) @@ plainto_tsquery('english', @search" + paramIndex + ")");
-                        descConditions.Add("to_tsvector('english', COALESCE(a.description, '')) @@ plainto_tsquery('english', @search" + paramIndex + ")");
-                        searchParams.Add(new NpgsqlParameter("@search" + paramIndex, word));
-                    }
-                    paramIndex++;
-                }
-                
-                searchConditions.Add("(" + string.Join(" OR ", nameConditions) + " OR " + string.Join(" OR ", descConditions) + ")");
-            }
+            foreach (var word in keyword.Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries))
+                terms.Add(word.Trim());
         }
+
+        if (terms.Count == 0)
+            return new List<GameEntry>();
+
+        // Substring matching is what the legacy search box did, so it is always
+        // applied — "int" has to match "Intel's Place". Full-text search only adds
+        // inflected/stopword hits on top of it, it never replaces the substring match.
+        var searchConditions = new List<string>();
+        var searchParams = new List<NpgsqlParameter>();
+        var rankNameParts = new List<string>();
+        var rankCreatorParts = new List<string>();
+        var rankDescriptionParts = new List<string>();
+        var paramIndex = 0;
+
+        foreach (var term in terms)
+        {
+            var likeParam = "@search" + paramIndex;
+            var tsParam = "@ts" + paramIndex;
+            searchParams.Add(new NpgsqlParameter(likeParam, "%" + EscapeLikePattern(term) + "%"));
+            searchParams.Add(new NpgsqlParameter(tsParam, term));
+
+            var termConditions = new List<string>
+            {
+                $@"LOWER(u.name) LIKE LOWER({likeParam}) ESCAPE '\'",
+                $@"LOWER(creator.user_name) LIKE LOWER({likeParam}) ESCAPE '\'",
+                $@"COALESCE(LOWER(a.description), '') LIKE LOWER({likeParam}) ESCAPE '\'"
+            };
+
+            if (!exactPhraseSearch)
+            {
+                termConditions.Add($@"to_tsvector('english', u.name) @@ plainto_tsquery('english', {tsParam})");
+                termConditions.Add($@"to_tsvector('english', COALESCE(a.description, '')) @@ plainto_tsquery('english', {tsParam})");
+            }
+
+            searchConditions.Add("(" + string.Join(" OR ", termConditions) + ")");
+
+            rankNameParts.Add($@"(CASE WHEN LOWER(u.name) LIKE LOWER({likeParam}) ESCAPE '\' THEN 1 ELSE 0 END)");
+            rankCreatorParts.Add($@"(CASE WHEN LOWER(creator.user_name) LIKE LOWER({likeParam}) ESCAPE '\' THEN 1 ELSE 0 END)");
+            rankDescriptionParts.Add($@"(CASE WHEN COALESCE(LOWER(a.description), '') LIKE LOWER({likeParam}) ESCAPE '\' THEN 1 ELSE 0 END)");
+            paramIndex++;
+        }
+
+        var rankName = string.Join(" + ", rankNameParts);
+        var rankCreator = string.Join(" + ", rankCreatorParts);
+        var rankDescription = string.Join(" + ", rankDescriptionParts);
+
+        // Games whose name starts with the whole keyword come first, so typing "int"
+        // surfaces "Intel's Place Number: 30" ahead of games that only mention it later.
+        searchParams.Add(new NpgsqlParameter("@prefixWhole", EscapeLikePattern(keyword.Trim()) + "%"));
 
         var sql = $@"
             SELECT 
@@ -636,7 +569,11 @@ public static class GamesQueries
             AND COALESCE(u.privacy_level, 1) = 1 -- Public privacy only
             AND u.root_place_id IS NOT NULL
             AND ({string.Join(" AND ", searchConditions)})
-            ORDER BY a.last_updated DESC -- Filter by last updated
+            ORDER BY (CASE WHEN LOWER(u.name) LIKE LOWER(@prefixWhole) ESCAPE '\' THEN 1 ELSE 0 END) DESC,
+                     ({rankName}) DESC,
+                     ({rankCreator}) DESC,
+                     ({rankDescription}) DESC,
+                     a.last_updated DESC -- Filter by last updated
             LIMIT @maxRows OFFSET @startRow";
 
         using var cmd = new NpgsqlCommand(sql, conn);
@@ -673,6 +610,18 @@ public static class GamesQueries
         }
 
         return games;
+    }
+
+    /// <summary>
+    /// Escapes LIKE wildcards in user supplied search text so that literal
+    /// percent and underscore characters match themselves.
+    /// </summary>
+    private static string EscapeLikePattern(string value)
+    {
+        return value
+            .Replace("\\", "\\\\")
+            .Replace("%", "\\%")
+            .Replace("_", "\\_");
     }
 
     public static async Task<List<GameEntry>> GetGameEntriesByUniverseIdsAsync(

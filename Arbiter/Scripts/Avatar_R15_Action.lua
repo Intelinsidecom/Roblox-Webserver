@@ -1,6 +1,11 @@
 -- Avatar_R15_Action v1.1.0
 -- For R6, this generates the normal with/without gear pose.  For R15 it positions their body in an action pose.
-baseUrl, characterAppearanceUrl, fileExtension, x, y = ...
+-- Token template rendered by the arbiter (shared by /renderavatar and /renderavatar3d).
+local baseUrl = %baseUrl%
+local characterAppearanceUrl = %baseUrl% .. "/v1.1/avatar-fetch?placeId=0&userId=" .. %userId%
+local fileExtension = %fileExtension%
+local x = %x%
+local y = %y%
 
 pcall(function() game:GetService("ContentProvider"):SetBaseUrl(baseUrl) end)
 game:GetService("ScriptContext").ScriptsDisabled = true

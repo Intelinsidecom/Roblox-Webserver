@@ -50,6 +50,7 @@ namespace RCCArbiter.Endpoints
             p["x"] = x;
             p["y"] = y;
             p["baseUrl"] = baseUrl;
+            p["fileExtension"] = "PNG";
 
             Console.WriteLine($"[RenderMesh] assetId={assetId}, x={x}, y={y}, assetUrl={assetUrl}");
 

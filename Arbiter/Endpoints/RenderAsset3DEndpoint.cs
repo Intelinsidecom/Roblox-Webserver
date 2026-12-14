@@ -9,7 +9,7 @@ namespace RCCArbiter.Endpoints
     {
         private IConfiguration? _configuration;
         public string Route => "/renderasset3d";
-        public string ScriptName => "RenderAsset3D";
+        public string ScriptName => "BodyPart";
 
         public void SetConfiguration(IConfiguration configuration)
         {

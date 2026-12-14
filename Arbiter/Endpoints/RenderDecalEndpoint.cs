@@ -5,12 +5,12 @@ using Microsoft.Extensions.Configuration;
 
 namespace RCCArbiter.Endpoints
 {
-    public sealed class RenderAvatarAssetEndpoint : ICompiledEndpoint
+    public sealed class RenderDecalEndpoint : ICompiledEndpoint
     {
         private IConfiguration? _configuration;
 
-        public string Route => "/renderavatarasset";
-        public string ScriptName => "RenderAvatarAsset";
+        public string Route => "/renderdecal";
+        public string ScriptName => "Decal";
 
         public void SetConfiguration(IConfiguration configuration)
         {
@@ -53,13 +53,22 @@ namespace RCCArbiter.Endpoints
                 ? fe.ToString()
                 : "PNG";
 
+            var isFace = req.Query.TryGetValue("isFace", out var isf) &&
+                         (string.Equals(isf.ToString(), "true", StringComparison.OrdinalIgnoreCase) || isf.ToString() == "1");
+
+            var assetUrl = string.IsNullOrWhiteSpace(assetId)
+                ? string.Empty
+                : $"{baseUrl.TrimEnd('/', '\\')}/asset/?id={assetId}";
+
             p["assetId"] = assetId;
+            p["assetUrl"] = assetUrl;
             p["fileExtension"] = fileExtension;
             p["x"] = x;
             p["y"] = y;
             p["baseUrl"] = baseUrl;
             p["uploadUrl"] = uploadUrl;
             p["accessKey"] = accessKey;
+            p["isFace"] = isFace ? "true" : "false";
 
             return p;
         }

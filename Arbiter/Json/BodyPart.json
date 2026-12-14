@@ -1,0 +1,16 @@
+{
+  "Mode": "Thumbnail",
+  "Settings": {
+    "Type": "BodyPart",
+    "Arguments": [
+      "%baseUrl%/asset/?id=%assetId%",
+      "%baseUrl%/",
+      "OBJ",
+      %x%,
+      %y%,
+      "%baseUrl%/Asset/?id=1785197",
+      "%baseUrl%/asset/?id=%assetId%"
+    ]
+  },
+  "Arguments": {}
+}

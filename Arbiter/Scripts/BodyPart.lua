@@ -1,8 +1,14 @@
 -- BodyPart v1.0.5
 -- See http://wiki.roblox.com/index.php?title=R15_Compatibility_Guide#Package_Parts for details on how body parts work with R15
 
-local assetUrl, baseUrl, fileExtension, x, y, R6RigUrl, customUrl = ...
-local R15RigUrl = "http://www.roblox.com/asset/?id=516159357"
+local assetUrl = %baseUrl% .. "/asset/?id=" .. %assetId%
+local baseUrl = %baseUrl%
+local fileExtension = "OBJ"
+local x = %x%
+local y = %y%
+local R6RigUrl = %baseUrl% .. "/Asset/?id=1785197"
+local customUrl = %baseUrl% .. "/asset/?id=" .. %assetId%
+local R15RigUrl = "http://www.freblx.com/asset/?id=516159357"
 
 pcall(function() game:GetService('ContentProvider'):SetBaseUrl(baseUrl) end) 
 game:GetService('ScriptContext').ScriptsDisabled = true

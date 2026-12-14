@@ -30,8 +30,9 @@ Directory.CreateDirectory(assetsRoot);
 
 // Simple root check
 app.MapGet("/", () => Results.Text("OK", "text/plain"));
+app.MapGet("/health", () => Results.Text("Healthy", "text/plain"));
 
-app.MapGet("/health", () => Results.Ok(new HealthResponse(true)));
+app.MapGet("/health/json", () => Results.Ok(new HealthResponse(true)));
 
 // Catch-all route: serve direct path under assets root if it exists;
 // otherwise, if only a filename is provided, search subfolders (e.g. thumbnails) and serve first match.

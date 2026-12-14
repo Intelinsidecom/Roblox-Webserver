@@ -9,7 +9,7 @@ namespace RCCArbiter.Endpoints
     {
         private IConfiguration? _configuration;
         public string Route => "/rendergame";
-        public string ScriptName => "RenderGame";
+        public string ScriptName => "Place";
 
         public void SetConfiguration(IConfiguration configuration)
         {
@@ -35,10 +35,24 @@ namespace RCCArbiter.Endpoints
                     ? bu.ToString()
                     : inferred);
 
+            var fileExtension = req.Query.TryGetValue("fileExtension", out var fe) && !string.IsNullOrWhiteSpace(fe)
+                ? fe.ToString()
+                : "PNG";
+
+            var accessKey = _configuration?["Arbiter:AccessKey"] ?? string.Empty;
+
+            var universeId = req.Query.TryGetValue("universeId", out var uiv) && long.TryParse(uiv, out var providedUniverseId)
+                ? providedUniverseId.ToString()
+                : "1"; // legacy RenderGame.lua hardcoded SetUniverseId(1)
+
             p["placeId"] = placeId;
             p["x"] = x;
             p["y"] = y;
             p["baseUrl"] = baseUrl;
+            p["fileExtension"] = fileExtension;
+            p["accessKey"] = accessKey;
+            p["universeId"] = universeId;
+            p["assetUrl"] = $"{baseUrl.TrimEnd('/', '\\')}/asset/?id={placeId}&ApiKey={accessKey}";
 
             return p;
         }

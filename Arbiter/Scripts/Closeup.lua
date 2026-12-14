@@ -1,13 +1,13 @@
--- Closeup v1.0.3
+-- Closeup v1.0.3a
 -- Used for avatar closeup
-baseUrl, characterAppearanceUrl, fileExtension, x, y, quadratic, baseHatZoom, maxHatZoom, cameraOffsetX, cameraOffsetY = ...
+baseUrl, characterAppearanceUrl, fileExtension, x, y, quadratic, baseHatZoom, maxHatZoom, cameraOffsetX, cameraOffsetY = %baseUrl%, %characterAppearanceUrl%, %fileExtension%, %x%, %y%, %quadratic%, %baseHatZoom%, %maxHatZoom%, %cameraOffsetX%, %cameraOffsetY%
 
 pcall(function() game:GetService('ContentProvider'):SetBaseUrl(baseUrl) end)
 game:GetService('ScriptContext').ScriptsDisabled = true
 
 local player = game:GetService("Players"):CreateLocalPlayer(0)
 player.CharacterAppearance = characterAppearanceUrl
-player:LoadCharacterBlocking()
+player:LoadCharacter(false)
 
 local maxDimension = 0
 
@@ -36,11 +36,12 @@ if player.Character then
 	local viewOffset     = player.Character.Head.CFrame * CFrame.new(cameraOffsetX, cameraOffsetY + maxHatOffset * maxDimension, 0.1) -- View vector offset from head
 	local positionOffset = player.Character.Head.CFrame + (CFrame.Angles(0, -math.pi / 16, 0).lookVector.unit * 3) -- Position vector offset from head
 
-	local camera = Instance.new("Camera", player.Character)
+	local camera = Instance.new("Camera")
 	camera.Name = "ThumbnailCamera"
 	camera.CameraType = Enum.CameraType.Scriptable
 	camera.CoordinateFrame = CFrame.new(positionOffset.p, viewOffset.p)
 	camera.FieldOfView = baseHatZoom + (maxHatZoom - baseHatZoom) * maxDimension
+	camera.Parent = player.Character
 end
 
-return game:GetService("ThumbnailGenerator"):Click(fileExtension, x, y, --[[hideSky = ]] true)
+return game:GetService("ThumbnailGenerator"):Click(fileExtension, x, y, --[[hideSky = ]] true, true)

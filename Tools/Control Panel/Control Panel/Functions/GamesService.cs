@@ -237,7 +237,7 @@ namespace ControlPanel.Functions
         {
             try
             {
-                var response = await _httpClient.GetAsync($"{_arbiterBaseUrl}/health");
+                var response = await _httpClient.GetAsync($"{_arbiterBaseUrl}/health/json");
                 if (response.IsSuccessStatusCode)
                 {
                     var json = await response.Content.ReadAsStringAsync();

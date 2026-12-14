@@ -111,6 +111,44 @@ public class FriendsController : Controller
         });
     }
 
+    [HttpGet("friends/json")]
+    public async Task<IActionResult> GetFriendsJson(
+        [FromQuery] long userId,
+        [FromQuery] long currentPage = 0,
+        [FromQuery] int pageSize = 30,
+        [FromQuery] string? friendsType = "1",
+        CancellationToken cancellationToken = default)
+    {
+        if (userId <= 0)
+            userId = GetCurrentUserId();
+
+        var connStr = _configuration.GetConnectionString("Default");
+        var result = await UserQueries.GetLegacyFriendsJsonAsync(
+            connStr ?? string.Empty, userId, currentPage, pageSize, friendsType, cancellationToken).ConfigureAwait(false);
+
+        if (result.TryGetValue("Friends", out var friendsObj) &&
+            friendsObj is List<Dictionary<string, object?>> friends)
+        {
+            var defaultThumb = _configuration["Thumbnails:DefaultThumbnailUrl"];
+            if (string.IsNullOrWhiteSpace(defaultThumb)) defaultThumb = "/images/blocked.png";
+
+            foreach (var f in friends)
+            {
+                var avatarUri = f.GetValueOrDefault("AvatarUri") as string;
+                if (string.IsNullOrEmpty(avatarUri))
+                {
+                    f["AvatarUri"] = defaultThumb;
+                    f["AvatarFinal"] = false;
+
+                    if (f.TryGetValue("UserId", out var uidObj) && uidObj is long uid && uid > 0)
+                        f["AvatarUri"] = $"/headshot-thumbnail/image?userId={uid}&width=110&height=110&format=png";
+                }
+            }
+        }
+
+        return Json(result);
+    }
+
     [Authorize]
     [HttpPost("api/friends/sendfriendrequest")]
     public async Task<IActionResult> SendFriendRequest(

@@ -39,7 +39,7 @@ namespace ControlPanel.Functions
 
             try
             {
-                var response = await _httpClient.GetAsync($"{_baseUrl}/");
+                var response = await _httpClient.GetAsync($"{_baseUrl}/health");
                 
                 if (response.IsSuccessStatusCode)
                 {
@@ -125,7 +125,7 @@ namespace ControlPanel.Functions
 
             try
             {
-                string endpoint = _serviceType == "API Service" ? "/swagger" : "/health";
+                string endpoint = "/health";
                 
                 var response = await _httpClient.GetAsync($"{_baseUrl}{endpoint}");
                 
@@ -181,7 +181,7 @@ namespace ControlPanel.Functions
 
             try
             {
-                var response = await _httpClient.GetAsync($"{_baseUrl}/");
+                var response = await _httpClient.GetAsync($"{_baseUrl}/health");
                 
                 if (response.IsSuccessStatusCode)
                 {
@@ -257,10 +257,9 @@ namespace ControlPanel.Functions
 
             try
             {
-                var response = await _httpClient.GetAsync($"{_baseUrl}/api/ping");
-                
                 var stopwatch = Stopwatch.StartNew();
-                stopwatch.Start();
+                var response = await _httpClient.GetAsync($"{_baseUrl}/health");
+                stopwatch.Stop();
                 
                 if (response.IsSuccessStatusCode)
                 {
@@ -276,8 +275,6 @@ namespace ControlPanel.Functions
                     status.StatusCode = (int)response.StatusCode;
                     status.ErrorMessage = response.ReasonPhrase;
                 }
-                
-                stopwatch.Stop();
             }
             catch (HttpRequestException ex)
             {

@@ -1020,7 +1020,38 @@ namespace RobloxWebserver.Controllers
                     return Content("[]", "application/json");
 
                 if (StartRows < 0) StartRows = 0;
-                if (MaxRows <= 0 || MaxRows > 100) MaxRows = Math.Min(Math.Max(MaxRows, 1), 100);
+                if (MaxRows <= 0) MaxRows = 20;
+                if (MaxRows > 100) MaxRows = 100;
+
+                // /games/list-json?keyword=... is the JSON game-search endpoint the legacy
+                // client used (Http.SearchGamesAsync). Search instead of listing sorts.
+                if (!string.IsNullOrWhiteSpace(keyword))
+                {
+                    var matches = await GamesQueries.SearchGamesAdvancedAsync(
+                        keyword, StartRows, MaxRows, connStr, cancellationToken).ConfigureAwait(false);
+
+                    var searchPayload = matches.Select(g => new
+                    {
+                        PlaceID = g.PlaceId,
+                        Name = g.Name,
+                        CreatorName = g.CreatorName,
+                        CreatorID = g.CreatorUserId,
+                        ImageId = g.PlaceId,
+                        TotalUpVotes = g.UpVotes,
+                        TotalDownVotes = g.DownVotes,
+                        UniverseID = g.UniverseId,
+                        PlayerCount = 0,
+                        Plays = g.VisitCount,
+                        HasErrorOcurred = false
+                    }).ToList();
+
+                    var searchJson = JsonSerializer.Serialize(searchPayload, new JsonSerializerOptions
+                    {
+                        PropertyNamingPolicy = null,
+                        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull
+                    });
+                    return Content(searchJson, "application/json");
+                }
 
                 List<long> universeIds;
                 switch (sortFilter)
@@ -1064,7 +1095,9 @@ namespace RobloxWebserver.Controllers
                     CreatorID = g.CreatorUserId,
                     ImageId = g.PlaceId,
                     TotalUpVotes = g.UpVotes,
-                    TotalDownVotes = g.DownVotes
+                    TotalDownVotes = g.DownVotes,
+                    UniverseID = g.UniverseId,
+                    HasErrorOcurred = false
                 }).ToList();
 
                 var json = JsonSerializer.Serialize(payload, new JsonSerializerOptions

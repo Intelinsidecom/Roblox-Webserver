@@ -7,7 +7,7 @@
       "%fileExtension%",
       %x%,
       %y%,
-      "%baseUrl%",
+      "%baseUrl%/",
       1785197
     ]
   },

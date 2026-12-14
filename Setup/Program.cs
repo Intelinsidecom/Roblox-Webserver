@@ -46,5 +46,23 @@ app.UseAuthorization();
 
 app.UseStaticFiles();
 
+app.MapGet("/health", async (IConfiguration configuration) =>
+{
+    var connectionString = configuration.GetConnectionString("DefaultConnection");
+    if (string.IsNullOrWhiteSpace(connectionString))
+        return Results.Text("Healthy", "text/plain");
+
+    try
+    {
+        await using var conn = new NpgsqlConnection(connectionString);
+        await conn.OpenAsync();
+        return Results.Text("Healthy", "text/plain");
+    }
+    catch
+    {
+        return Results.Text("Unhealthy", "text/plain", statusCode: StatusCodes.Status503ServiceUnavailable);
+    }
+});
+
 app.MapControllers();
 app.Run();

@@ -9,7 +9,7 @@ namespace RCCArbiter.Endpoints
     {
         private IConfiguration? _configuration;
         public string Route => "/renderavatar";
-        public string ScriptName => "RenderAvatar";
+        public string ScriptName => "Avatar_R15_Action";
 
         public void SetConfiguration(IConfiguration configuration)
         {
@@ -67,15 +67,14 @@ namespace RCCArbiter.Endpoints
             // Parameter names correspond to tokens used in the Lua template (%token%)
             p["type"] = type;
             p["userId"] = userId;
+            p["fileExtension"] = "PNG";
             p["x"] = x;
             p["y"] = y;
             p["baseUrl"] = baseUrl;
             p["uploadUrl"] = uploadUrl;
             p["accessKey"] = accessKey;
-            
-            // Debug logging
-            Console.WriteLine($"[RenderAvatar] Parameters: type={type}, userId={userId}, x={x}, y={y}, uploadUrl={(string.IsNullOrEmpty(uploadUrl) ? "<empty>" : "set")}");
-
+            p["characterAppearanceUrl"] = $"{baseUrl}/v1.1/avatar-fetch?placeId=0&userId={userId}";
+             
             return p;
         }
     }

@@ -1,15 +1,14 @@
 {
   "Mode": "Thumbnail",
   "Settings": {
-    "Type": "BodyPart",
+    "Type": "Pants",
     "Arguments": [
       "%baseUrl%/asset/?id=%assetId%",
-      "%baseUrl%",
-      "OBJ",
+      "%fileExtension%",
       %x%,
       %y%,
-      "%baseUrl%/v1/asset/?id=1785197",
-      ""
+      "%baseUrl%/",
+      1785197
     ]
   },
   "Arguments": {}

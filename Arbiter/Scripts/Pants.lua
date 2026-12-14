@@ -1,6 +1,13 @@
 -- Pants v1.0.1
 
-assetUrl, fileExtension, x, y, baseUrl, mannequinId = ...
+-- Token template rendered by the arbiter (via /renderpants).
+-- NOTE: the built-in script does baseUrl .. "asset/?id=", so baseUrl must keep its trailing slash.
+local assetUrl = %baseUrl% .. "/asset/?id=" .. %assetId%
+local fileExtension = %fileExtension%
+local x = %x%
+local y = %y%
+local baseUrl = %baseUrl% .. "/"
+local mannequinId = 1785197
 
 pcall(function() game:GetService("ContentProvider"):SetBaseUrl(baseUrl) end)
 game:GetService("ScriptContext").ScriptsDisabled = true

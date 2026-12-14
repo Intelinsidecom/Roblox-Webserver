@@ -3,7 +3,7 @@
   "Settings": {
     "Type": "Place",
     "Arguments": [
-      "%baseUrl%/asset/?id=%placeId%",
+      "%baseUrl%/asset/?id=%placeId%&ApiKey=%accessKey%",
       "PNG",
       %x%,
       %y%,

@@ -1,8 +1,6 @@
-local fileExtension= "PNG"
-local x = %x%
-local y = %y%
-local baseUrl = "http://www.freblx.com"
-local assetUrl =%assetUrl%
+-- Mesh v1.0.1
+
+assetUrl, fileExtension, x, y, baseUrl = %assetUrl%, %fileExtension%, %x%, %y%, %baseUrl%
 
 pcall(function() game:GetService("ContentProvider"):SetBaseUrl(baseUrl) end)
 

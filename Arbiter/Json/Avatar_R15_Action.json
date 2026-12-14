@@ -5,7 +5,7 @@
     "Arguments": [
       "%baseUrl%",
       "%baseUrl%/v1.1/avatar-fetch?placeId=0&userId=%userId%",
-      "PNG",
+      "%fileExtension%",
       %x%,
       %y%
     ]

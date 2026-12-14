@@ -4,6 +4,7 @@ using Microsoft.Extensions.Configuration;
 using Npgsql;
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Security.Claims;
 using System.Threading;
 using System.Threading.Tasks;
@@ -743,6 +744,220 @@ where ua.user_id = @uid
 
             return new JsonResult(errorResponse);
         }
+    }
+
+    /// <summary>
+    /// My Feed for the signed-in user. There is deliberately no userId parameter: the feed of
+    /// another user is never readable, only your own.
+    ///
+    /// feedScope=received (default) returns the entries addressed to you, feedScope=sent returns
+    /// the entries you authored, including the copies fan-out delivered to your friends.
+    /// currentPage is a row offset (0, pageSize, pageSize * 2, ...).
+    /// </summary>
+    [Authorize]
+    [HttpGet("user/feed")]
+    public async Task<IActionResult> GetUserFeed(
+        [FromQuery] long currentPage = 0,
+        [FromQuery] int pageSize = 20,
+        [FromQuery] string? feedScope = "received",
+        CancellationToken cancellationToken = default)
+    {
+        var userId = GetCurrentUserId();
+        if (userId <= 0)
+            return Json(new { success = false, message = "Unauthorized" });
+
+        var connStr = _configuration.GetConnectionString("Default");
+        if (string.IsNullOrWhiteSpace(connStr))
+            return Json(new { success = false, message = "Database not configured" });
+
+        var scope = NormalizeFeedScope(feedScope);
+        var offset = currentPage > 0 ? currentPage : 0;
+        var limit = pageSize <= 0 ? 20 : Math.Min(pageSize, 100);
+
+        // feed_entries is a fan-out table: one row per recipient, poster_user_id carries the author.
+        var scopeWhere = scope == "Sent"
+            ? "(fe.poster_user_id = @userId or (fe.poster_user_id is null and fe.user_id = @userId))"
+            : "fe.user_id = @userId";
+
+        // AvatarUri is always a direct image URL: the stored CDN headshot when the user has one,
+        // otherwise the newest cached headshot render, otherwise the site placeholder image.
+        var sql = "select fe.feed_entry_id," +
+            " coalesce(fe.poster_user_id, fe.user_id) as poster_user_id," +
+            " coalesce(pu.user_name, u.user_name, '') as poster_user_name," +
+            // Poster headshot when there is a poster, recipient headshot for legacy rows with no poster.
+            " case when fe.poster_user_id is null then" +
+            "   coalesce(nullif(u.avatar_render_urls->>'headshot', ''), nullif(u.headshot_url, ''), nullif(u.headshot_thumbnail_url, ''), '')" +
+            " else" +
+            "   coalesce(nullif(pu.avatar_render_urls->>'headshot', ''), nullif(pu.headshot_url, ''), nullif(pu.headshot_thumbnail_url, ''), '')" +
+            " end as avatar_url," +
+            " fe.message, fe.feed_type, fe.group_id, fe.created_at" +
+            " from feed_entries fe" +
+            " join users u on u.user_id = fe.user_id" +
+            " left join users pu on pu.user_id = fe.poster_user_id" +
+            " where " + scopeWhere +
+            " order by fe.created_at desc, fe.feed_entry_id desc" +
+            " offset @offset limit @limit";
+
+        var entries = new List<Dictionary<string, object?>>();
+        var missingAvatarUserIds = new List<long>();
+        long totalCount = 0;
+
+        await using (var conn = new NpgsqlConnection(connStr))
+        {
+            await conn.OpenAsync(cancellationToken).ConfigureAwait(false);
+
+            using (var cmd = new NpgsqlCommand(sql, conn))
+            {
+                cmd.Parameters.AddWithValue("userId", userId);
+                cmd.Parameters.AddWithValue("offset", offset);
+                cmd.Parameters.AddWithValue("limit", limit);
+
+                await using var reader = await cmd.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+                while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+                {
+                    var posterUserId = reader.GetInt64(1);
+                    var avatarUrl = reader.IsDBNull(3) ? "" : reader.GetString(3);
+                    var hasHeadshot = !string.IsNullOrWhiteSpace(avatarUrl);
+                    if (!hasHeadshot && !missingAvatarUserIds.Contains(posterUserId))
+                        missingAvatarUserIds.Add(posterUserId);
+
+                    entries.Add(new Dictionary<string, object?>
+                    {
+                        ["Id"] = reader.GetInt64(0),
+                        ["PosterUserId"] = posterUserId,
+                        ["PosterUserName"] = reader.IsDBNull(2) ? "" : reader.GetString(2),
+                        ["AvatarUri"] = hasHeadshot ? MakeAbsoluteImageUrl(avatarUrl) : avatarUrl,
+                        ["AvatarFinal"] = hasHeadshot,
+                        ["Message"] = reader.IsDBNull(4) ? "" : reader.GetString(4),
+                        ["FeedType"] = reader.GetInt16(5),
+                        ["GroupId"] = reader.IsDBNull(6) ? (long?)null : reader.GetInt64(6),
+                        ["Created"] = reader.GetDateTime(7)
+                            .ToUniversalTime().ToString("M/d/yyyy h:mm:ss tt", CultureInfo.InvariantCulture)
+                    });
+                }
+            }
+
+            // Posters without a stored headshot: fall back to their newest cached headshot render.
+            if (missingAvatarUserIds.Count > 0)
+            {
+                var cachedUrls = new Dictionary<long, string>();
+                using (var cmd = new NpgsqlCommand(
+                    "select distinct on (user_id) user_id, file_name from avatar_thumbnail_cache" +
+                    " where render_type = 'headshot' and user_id = any(@ids) and file_name <> ''" +
+                    " order by user_id, created_at desc", conn))
+                {
+                    cmd.Parameters.AddWithValue("ids", missingAvatarUserIds.ToArray());
+                    await using var reader = await cmd.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+                    while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+                    {
+                        var fileName = reader.IsDBNull(1) ? "" : reader.GetString(1);
+                        if (!string.IsNullOrWhiteSpace(fileName))
+                            cachedUrls[reader.GetInt64(0)] = CombineUrl(GetCdnBaseUrl(), fileName);
+                    }
+                }
+
+                foreach (var entry in entries)
+                {
+                    if (entry["AvatarFinal"] is true)
+                        continue;
+
+                    var posterUserId = entry["PosterUserId"] is long pid ? pid : 0;
+                    if (cachedUrls.TryGetValue(posterUserId, out var cachedUrl))
+                    {
+                        entry["AvatarUri"] = cachedUrl;
+                        entry["AvatarFinal"] = true;
+                    }
+                    else
+                    {
+                        entry["AvatarUri"] = GetPlaceholderImageUrl();
+                    }
+                }
+            }
+
+            using (var cmd = new NpgsqlCommand("select count(*) from feed_entries fe where " + scopeWhere, conn))
+            {
+                cmd.Parameters.AddWithValue("userId", userId);
+                var result = await cmd.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false);
+                totalCount = result == null || result is DBNull ? 0L : Convert.ToInt64(result);
+            }
+        }
+
+        return Json(new
+        {
+            UserId = userId,
+            FeedScope = scope,
+            TotalCount = totalCount,
+            CurrentPage = offset,
+            PageSize = limit,
+            TotalPages = (totalCount + limit - 1) / limit,
+            Entries = entries
+        });
+    }
+
+    private static string NormalizeFeedScope(string? feedScope)
+    {
+        switch ((feedScope ?? "").Trim().ToLowerInvariant())
+        {
+            case "2":
+            case "sent":
+            case "posted":
+                return "Sent";
+            default:
+                return "Received";
+        }
+    }
+
+    /// <summary>
+    /// Turns a stored avatar value into a URL the caller can load directly. Absolute values are
+    /// kept as they are; site assets resolve against the site host, everything else against the CDN.
+    /// </summary>
+    private string MakeAbsoluteImageUrl(string? url)
+    {
+        if (string.IsNullOrWhiteSpace(url))
+            return GetPlaceholderImageUrl();
+
+        url = url.Trim();
+        if (url.StartsWith("http://", StringComparison.OrdinalIgnoreCase) ||
+            url.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+            return url;
+
+        if (url.StartsWith("/images/", StringComparison.OrdinalIgnoreCase))
+            return CombineUrl(GetSiteBaseUrl(), url);
+
+        return CombineUrl(GetCdnBaseUrl(), url);
+    }
+
+    private string GetPlaceholderImageUrl()
+    {
+        var placeholder = _configuration["Thumbnails:PendingAvatarPlaceholderUrl"];
+        if (string.IsNullOrWhiteSpace(placeholder))
+            placeholder = "/images/blocked.png";
+        return MakeAbsoluteImageUrl(placeholder);
+    }
+
+    private string GetCdnBaseUrl()
+    {
+        var baseUrl = _configuration["Thumbnails:ThumbnailUrl"];
+        return string.IsNullOrWhiteSpace(baseUrl) ? GetSiteBaseUrl() : baseUrl!;
+    }
+
+    private string GetSiteBaseUrl()
+    {
+        var baseUrl = _configuration["PublicBaseUrl"];
+        if (!string.IsNullOrWhiteSpace(baseUrl))
+            return baseUrl.TrimEnd('/') + "/";
+
+        var scheme = string.IsNullOrWhiteSpace(Request.Scheme) ? "http" : Request.Scheme;
+        var host = Request.Host.HasValue ? Request.Host.Value : "localhost";
+        return $"{scheme}://{host}/";
+    }
+
+    private static string CombineUrl(string baseUrl, string relative)
+    {
+        if (string.IsNullOrEmpty(baseUrl)) return relative;
+        if (string.IsNullOrEmpty(relative)) return baseUrl;
+        var trimmedBase = baseUrl.EndsWith("/") ? baseUrl : baseUrl + "/";
+        return trimmedBase + relative.TrimStart('/');
     }
 
     private long GetCurrentUserId()

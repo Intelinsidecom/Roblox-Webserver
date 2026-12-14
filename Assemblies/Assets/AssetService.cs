@@ -309,6 +309,11 @@ order by awa.asset_id";
                 return await RenderDecalThumbnailAsync(assetId, connStr, thumbnailsRoot, thumbnailBaseUrl, cancellationToken).ConfigureAwait(false);
             }
 
+            if (assetTypeId == 2)
+            {
+                return false;
+            }
+
             if (assetTypeId == 38)
             {
                 return await SetDefaultPluginThumbnailAsync(assetId, connStr, cancellationToken).ConfigureAwait(false);
@@ -530,11 +535,10 @@ order by awa.asset_id";
                 8 => "/renderitemasset",        // Hat
                 9 => "/rendergame",           // Place
                 10 => "/rendermodel",           // Model
-                11 => "/renderavatarasset",     // Shirt
-                12 => "/renderavatarasset",     // Pants
-                2 => "/renderavatarasset",      // T-Shirt
-                16 => "/renderavatarasset",                  // Face
-                _ => "/renderavatarasset"       // Default
+                11 => "/rendershirt",     // Shirt
+                12 => "/renderpants",     // Pants
+                16 => "/renderdecal",                  // Face
+                _ => "/rendershirt"       // Default
             };
         }
 

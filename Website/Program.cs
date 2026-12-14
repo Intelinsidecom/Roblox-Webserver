@@ -180,6 +180,7 @@ if (!app.Environment.IsDevelopment())
 }
 
 app.UseForwardedHeaders();
+app.UseMiddleware<HealthCheckMiddleware>();
 
 app.UseRateLimiting();
 

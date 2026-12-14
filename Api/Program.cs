@@ -91,6 +91,7 @@ app.UseMiddleware<RequestResponseLoggingMiddleware>();
 
 
 app.UseForwardedHeaders();
+app.UseMiddleware<HealthCheckMiddleware>();
 
 app.UseSignupRateLimit();
 app.UseRateLimit();

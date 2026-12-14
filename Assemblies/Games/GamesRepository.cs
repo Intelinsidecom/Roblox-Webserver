@@ -80,6 +80,30 @@ public static class GamesRepository
         return Convert.ToInt64(result);
     }
 
+    public static async Task<long?> GetRootPlaceIdAsync(string connectionString, long universeId, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(connectionString))
+            throw new ArgumentException("connection string is required", nameof(connectionString));
+        if (universeId <= 0)
+            throw new ArgumentOutOfRangeException(nameof(universeId));
+
+        using var conn = new NpgsqlConnection(connectionString);
+        await conn.OpenAsync(cancellationToken).ConfigureAwait(false);
+
+        const string sql = @"SELECT root_place_id 
+                               FROM universes 
+                               WHERE universe_id = @universeId";
+
+        using var cmd = new NpgsqlCommand(sql, conn);
+        cmd.Parameters.AddWithValue("universeId", universeId);
+        var result = await cmd.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false);
+
+        if (result == null || result == DBNull.Value)
+            return null;
+
+        return Convert.ToInt64(result);
+    }
+
     public static async Task<bool> AddDeveloperProductToUniverseAsync(string connectionString, long universeId, JsonElement developerProduct, CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(connectionString))

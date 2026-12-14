@@ -201,34 +201,36 @@ public class ThumbnailsApiController : ControllerBase
                 }), "application/json");
             }
 
-            var universeId = await Games.GamesRepository.GetUniverseIdFromPlaceIdAsync(connStr, placeId, cancellationToken);
-            if (!universeId.HasValue)
+            // place_thumbnails is keyed by place id, so read the requested place first and only
+            // fall back to the universe root place when the caller passed a universe/asset id.
+            var resolvedPlaceId = placeId;
+            var placeThumbnails = await Thumbnails.PlaceThumbnail.GetPlaceThumbnailsAsync(connStr, resolvedPlaceId, cancellationToken);
+            if (placeThumbnails.Count == 0)
             {
-                return Content(Serialize(new
+                var universeId = await Games.GamesRepository.GetUniverseIdFromPlaceIdAsync(connStr, placeId, cancellationToken);
+                if (universeId.HasValue)
                 {
-                    IsMobile = false,
-                    IsVideoAutoplayedOnReady = false,
-                    thumbnailCount = 0,
-                    thumbnails = new object[] { }
-                }), "application/json");
+                    var rootPlaceId = await Games.GamesRepository.GetRootPlaceIdAsync(connStr, universeId.Value, cancellationToken);
+                    if (rootPlaceId.HasValue && rootPlaceId.Value != placeId)
+                    {
+                        resolvedPlaceId = rootPlaceId.Value;
+                        placeThumbnails = await Thumbnails.PlaceThumbnail.GetPlaceThumbnailsAsync(connStr, resolvedPlaceId, cancellationToken);
+                    }
+                }
             }
 
-            var placeThumbnails = await Thumbnails.PlaceThumbnail.GetPlaceThumbnailsAsync(connStr, universeId.Value, cancellationToken);
-            
             var thumbnails = new List<object>();
             foreach (var thumb in placeThumbnails)
             {
                 var thumbnailType = thumb.GetType().GetProperty("type")?.GetValue(thumb)?.ToString();
                 var url = thumb.GetType().GetProperty("url")?.GetValue(thumb)?.ToString();
                 var videoUrl = thumb.GetType().GetProperty("videoUrl")?.GetValue(thumb)?.ToString();
-                var assetId = thumb.GetType().GetProperty("id")?.GetValue(thumb);
-                var sortOrder = thumb.GetType().GetProperty("sortOrder")?.GetValue(thumb);
-                
+
                 if (thumbnailType == "image" && !string.IsNullOrWhiteSpace(url))
                 {
                     thumbnails.Add(new
                     {
-                        AssetId = assetId != null ? Convert.ToInt64(assetId) : placeId,
+                        AssetId = resolvedPlaceId,
                         AssetTypeId = 1, // Image
                         Url = url,
                         IsFinal = true,
@@ -239,7 +241,7 @@ public class ThumbnailsApiController : ControllerBase
                 {
                     thumbnails.Add(new
                     {
-                        AssetId = assetId != null ? Convert.ToInt64(assetId) : placeId,
+                        AssetId = resolvedPlaceId,
                         AssetTypeId = 33, // Video
                         Url = videoUrl,
                         IsFinal = true,
@@ -248,19 +250,41 @@ public class ThumbnailsApiController : ControllerBase
                 }
             }
 
-            // If no custom thumbnails, add auto-generated thumbnail
+            // If no custom thumbnails, add the auto-generated thumbnail for the place
             if (thumbnails.Count == 0)
             {
                 var assetRepo = new Assets.AssetMetadataRepository();
-                var placeAsset = await assetRepo.GetPlaceByIdAsync(connStr, universeId.Value, cancellationToken);
-                
+                var placeAsset = await assetRepo.GetPlaceByIdAsync(connStr, resolvedPlaceId, cancellationToken);
+
                 if (placeAsset != null && !string.IsNullOrWhiteSpace(placeAsset.PlaceGeneratedThumbnailUrl))
                 {
                     thumbnails.Add(new
                     {
-                        AssetId = placeId,
+                        AssetId = resolvedPlaceId,
                         AssetTypeId = 1,
                         Url = placeAsset.PlaceGeneratedThumbnailUrl,
+                        IsFinal = true,
+                        AssetHash = (string?)null
+                    });
+                }
+                else if (placeAsset != null && placeAsset.PlaceVideoThumbnail && !string.IsNullOrWhiteSpace(placeAsset.PlaceThumbnailVideo))
+                {
+                    thumbnails.Add(new
+                    {
+                        AssetId = resolvedPlaceId,
+                        AssetTypeId = 33,
+                        Url = placeAsset.PlaceThumbnailVideo,
+                        IsFinal = true,
+                        AssetHash = (string?)null
+                    });
+                }
+                else if (placeAsset != null && !string.IsNullOrWhiteSpace(placeAsset.ThumbnailUrl))
+                {
+                    thumbnails.Add(new
+                    {
+                        AssetId = resolvedPlaceId,
+                        AssetTypeId = 1,
+                        Url = placeAsset.ThumbnailUrl,
                         IsFinal = true,
                         AssetHash = (string?)null
                     });
@@ -272,7 +296,7 @@ public class ThumbnailsApiController : ControllerBase
             {
                 thumbnails.Add(new
                 {
-                    AssetId = placeId,
+                    AssetId = resolvedPlaceId,
                     AssetTypeId = 1,
                     Url = "/images/DefaultPlaceIcon.png",
                     IsFinal = true,

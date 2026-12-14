@@ -1,6 +1,6 @@
 -- Head v1.0.1
 
-assetUrl, fileExtension, x, y, baseUrl, mannequinId = ...
+assetUrl, fileExtension, x, y, baseUrl, mannequinId = %assetUrl%, %fileExtension%, %x%, %y%, %baseUrl%, %mannequinId%
 
 pcall(function() game:GetService("ContentProvider"):SetBaseUrl(baseUrl) end)
 

@@ -10,7 +10,7 @@ namespace RCCArbiter.Endpoints
         private IConfiguration? _configuration;
 
         public string Route => "/renderitemasset3d";
-        public string ScriptName => "RenderItemAsset";
+        public string ScriptName => "Hat";
 
         public void SetConfiguration(IConfiguration configuration)
         {

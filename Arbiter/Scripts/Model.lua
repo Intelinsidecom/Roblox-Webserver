@@ -1,9 +1,10 @@
+-- Model v1.0.1
 
-local fileExtension= %fileExtension%
+local assetUrl = %assetUrl%
+local fileExtension = %fileExtension%
 local x = %x%
 local y = %y%
-local baseUrl = "http://www.freblx.com"
-local assetUrl =%assetUrl%
+local baseUrl = %baseUrl%
 
 pcall(function() game:GetService("ContentProvider"):SetBaseUrl(baseUrl) end)
 game:GetService("ScriptContext").ScriptsDisabled = true

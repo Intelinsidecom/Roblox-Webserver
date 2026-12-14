@@ -598,7 +598,29 @@ namespace RCCArbiter
             _renderMgr = new RenderingRccManager(builder.Configuration);
             var callbackManager = new ReportCallbackManager();
 
-            app.MapGet("/health", () => Results.Ok(new { ok = true }));
+            // Same health contract as the web services: GET /health answers "Healthy" as plain
+            // text, GET /health/json answers with details for the control panel.
+            app.MapGet("/health", () => Results.Text("Healthy", "text/plain"));
+
+            app.MapGet("/health/json", () =>
+            {
+                var asm = Assembly.GetExecutingAssembly();
+                var name = asm.GetName();
+                return Results.Ok(new
+                {
+                    ok = true,
+                    status = "Healthy",
+                    arbiter = new
+                    {
+                        name = name.Name,
+                        version = name.Version != null ? name.Version.ToString() : "unknown"
+                    },
+                    rcc = new
+                    {
+                        url = rccUrl
+                    }
+                });
+            });
 
             app.MapGet("/version", () =>
             {

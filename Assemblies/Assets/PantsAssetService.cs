@@ -184,7 +184,7 @@ namespace Assets
                     ? "http://localhost:5000"
                     : arbiterBaseUrl!.TrimEnd('/', '\\');
 
-                var requestUri = $"{baseUrlToUse}/renderavatarasset?assetId={pantsAssetId}";
+                var requestUri = $"{baseUrlToUse}/renderpants?assetId={pantsAssetId}";
                 Console.WriteLine($"[PantsAssetService] Requesting Arbiter render: {requestUri}");
 
                 using var response = await http.GetAsync(requestUri, cancellationToken).ConfigureAwait(false);
